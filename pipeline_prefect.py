@@ -68,6 +68,47 @@ def evaluate_model_task(model, x_test, y_test):
     return accuracy
 
 
+# Predict
+@task(name="Predict Customer Churn")
+def predict_model_task(model, x_data):
+    predictions = model.predict(x_data)
+    return predictions
+
+
+# save predictions
+
+
+@task(name="Save Predictions")
+def save_predictions_task(predictions):
+    import pandas as pd
+
+    results = pd.DataFrame({"Prediction": predictions})
+
+    results.to_csv("predictions.csv", index=False)
+    print("Predictions saved to predictions.csv")
+
+
+# Task 11: Clean generated files
+@task(name="Clean Generated Files")
+def clean_generated_files():
+    files_to_remove = [
+        "model.joblib",
+        "scaler.joblib",
+        "predictions.csv",
+    ]
+
+    for filename in files_to_remove:
+        file_path = Path(filename)
+
+        if file_path.exists():
+            file_path.unlink()
+            print(f"Removed: {filename}")
+        else:
+            print(f"Not found: {filename}")
+
+    print("Cleaning completed.")
+
+
 # Task 7: Format Python code
 @task(name="Format Code")
 def format_code():
@@ -134,6 +175,19 @@ def run_unit_tests():
 # Flow 1: Complete ML pipeline
 
 
+# Flow: Install dependencies (manual)
+@flow(name="install")
+def install_flow():
+    retrieve_project()
+    install_dependencies()
+
+
+# Flow: Clean generated files (manual)
+@flow(name="clean")
+def clean_flow():
+    clean_generated_files()
+
+
 @flow(name="all")
 def all_flow():
     retrieve_project()
@@ -185,6 +239,22 @@ def evaluate_flow():
     evaluate_model_task(model, x_test, y_test)
 
 
+# prediction flow
+@flow(name="predict")
+def predict_flow():
+    retrieve_project()
+
+    install_dependencies()
+
+    _, x_test, _, _ = prepare_data_task()
+
+    model = load_model_task()
+
+    predictions = predict_model_task(model, x_test)
+
+    save_predictions_task(predictions)
+
+
 # Flow 4: Code quality pipeline
 @flow(name="code")
 def code_flow():
@@ -205,7 +275,15 @@ def main():
     parser.add_argument(
         "--flow",
         required=True,
-        choices=["all", "entrainement", "evaluate", "code"],
+        choices=[
+            "all",
+            "entrainement",
+            "evaluate",
+            "predict",
+            "code",
+            "install",
+            "clean",
+        ],
         help="Choose which pipeline to execute",
     )
 
@@ -219,9 +297,15 @@ def main():
 
     elif args.flow == "evaluate":
         evaluate_flow()
-
+    elif args.flow == "predict":
+        predict_flow()
     elif args.flow == "code":
         code_flow()
+    elif args.flow == "install":
+        install_flow()
+
+    elif args.flow == "clean":
+        clean_flow()
 
 
 if __name__ == "__main__":
