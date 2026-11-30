@@ -1,0 +1,19 @@
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+
+# Generated model files
+*.joblib
+
+# Environment variables
+.env
+
+# IDE files
+.vscode/
+.idea/
+
