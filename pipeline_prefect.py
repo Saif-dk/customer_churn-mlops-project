@@ -11,6 +11,20 @@ from model_pipeline import (
     save_model,
     load_model,
 )
+from pathlib import Path
+
+
+# Task 0: Retrieve the latest project version from GitHub
+@task(name="Retrieve Project from Git")
+def retrieve_project():
+    project_dir = Path(__file__).resolve().parent
+
+    subprocess.run(
+        ["git", "-C", str(project_dir), "pull", "origin", "main"],
+        check=True,
+    )
+
+    print("Project updated from GitHub.")
 
 
 # Task 1: Install project dependencies
@@ -122,7 +136,7 @@ def run_unit_tests():
 
 @flow(name="all")
 def all_flow():
-
+    retrieve_project()
     # Install dependencies
     install_dependencies()
 
@@ -148,7 +162,7 @@ def all_flow():
 # Flow 2: Training pipeline
 @flow(name="entrainement")
 def train_flow():
-
+    retrieve_project()
     install_dependencies()
 
     x_train, x_test, y_train, y_test = prepare_data_task()
@@ -161,7 +175,7 @@ def train_flow():
 # Flow 3: Evaluation pipeline
 @flow(name="evaluate")
 def evaluate_flow():
-
+    retrieve_project()
     install_dependencies()
 
     x_train, x_test, y_train, y_test = prepare_data_task()
@@ -174,7 +188,7 @@ def evaluate_flow():
 # Flow 4: Code quality pipeline
 @flow(name="code")
 def code_flow():
-
+    retrieve_project()
     format_code()
 
     check_code_quality()
