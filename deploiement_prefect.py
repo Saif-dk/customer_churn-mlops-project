@@ -10,6 +10,7 @@ from pipeline_prefect import (
     install_flow,
     clean_flow,
     code_flow,
+    api_flow
 )
 
 
@@ -56,7 +57,10 @@ if __name__ == "__main__":
         name="ml-pipeline-code",
         tags=["mlops", "quality-checks"],
     )
-
+    api_deployment = api_flow.to_deployment(
+        name="ml-pipeline-api",
+        tags=["mlops", "api"],
+    )
     # Serve all seven deployments
 
     serve(
@@ -67,5 +71,5 @@ if __name__ == "__main__":
         install_deployment,
         clean_deployment,
         code_deployment,
-    )
+        api_deployment, )
 

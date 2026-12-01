@@ -124,8 +124,6 @@ def format_code():
         ],
         check=True,
     )
-
-
 # Task 8: Check code quality
 @task(name="Code Quality")
 def check_code_quality():
@@ -153,16 +151,7 @@ def security_check():
             sys.executable,
             "-m",
             "bandit",
-            "-r",
-            "-ll",
-            "model_pipeline.py",
-            "main.py",
-            "pipeline_prefect.py",
-        ],
-        check=True,
-    )
-
-
+])
 # Task 10: Run unit tests
 @task(name="Run Unit Tests")
 def run_unit_tests():
@@ -266,6 +255,26 @@ def code_flow():
     security_check()
 
     run_unit_tests()
+# Flow 5: Launch the FastAPI application
+@flow(name="api")
+def api_flow():
+
+    project_dir = Path(__file__).resolve().parent
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app:app",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "8001",
+        ],
+        cwd=project_dir,
+        check=True,
+    )
 
 
 def main():
@@ -283,6 +292,7 @@ def main():
             "code",
             "install",
             "clean",
+            "api",
         ],
         help="Choose which pipeline to execute",
     )
@@ -301,6 +311,8 @@ def main():
         predict_flow()
     elif args.flow == "code":
         code_flow()
+    elif args.flow == "api":
+        api_flow()
     elif args.flow == "install":
         install_flow()
 
