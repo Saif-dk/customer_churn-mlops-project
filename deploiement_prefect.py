@@ -1,4 +1,3 @@
-
 from prefect import serve
 from prefect.schedules import Cron
 
@@ -10,9 +9,9 @@ from pipeline_prefect import (
     install_flow,
     clean_flow,
     code_flow,
-    api_flow
+    api_flow,
+    start_mlflow_flow,
 )
-
 
 if __name__ == "__main__":
 
@@ -61,6 +60,10 @@ if __name__ == "__main__":
         name="ml-pipeline-api",
         tags=["mlops", "api"],
     )
+    mlflow_deployment = start_mlflow_flow.to_deployment(
+        name="mlflow-server-start",
+        tags=["mlops", "mlflow", "monitoring"],
+    )
     # Serve all seven deployments
 
     serve(
@@ -71,5 +74,6 @@ if __name__ == "__main__":
         install_deployment,
         clean_deployment,
         code_deployment,
-        api_deployment, )
-
+        api_deployment,
+        mlflow_deployment,
+    )

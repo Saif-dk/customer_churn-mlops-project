@@ -1,6 +1,7 @@
 import argparse
 import subprocess
 import sys
+from pathlib import Path
 
 from prefect import task, flow
 
@@ -11,7 +12,6 @@ from model_pipeline import (
     save_model,
     load_model,
 )
-from pathlib import Path
 
 
 # Task 0: Retrieve the latest project version from GitHub
@@ -31,7 +31,8 @@ def retrieve_project():
 @task(name="Install Dependencies")
 def install_dependencies():
     subprocess.run(
-        [sys.executable, "-m", "pip", "install", "-r", "requirements.txt"], check=True
+        [sys.executable, "-m", "pip", "install", "-r", "requirements.txt"],
+        check=True,
     )
     print("Dependencies installed.")
 
@@ -44,9 +45,23 @@ def prepare_data_task():
 
 # Task 3: Train the model
 @task(name="Train Model")
-def train_model_task(x_train, y_train):
-    model = train_model(x_train, y_train)
-    return model
+def train_model_task(
+    x_train,
+    y_train,
+    n_estimators=100,
+    max_depth=None,
+    run_name="random-forest-baseline",
+):
+    model, run_id, model_id = train_model(
+        x_train,
+        y_train,
+        log_to_mlflow=True,
+        n_estimators=n_estimators,
+        max_depth=max_depth,
+        run_name=run_name,
+    )
+
+    return model, run_id, model_id
 
 
 # Task 4: Save the model
@@ -63,32 +78,44 @@ def load_model_task():
 
 # Task 6: Evaluate the model
 @task(name="Evaluate Model")
-def evaluate_model_task(model, x_test, y_test):
-    accuracy = evaluate_model(model, x_test, y_test)
+def evaluate_model_task(
+    model,
+    x_test,
+    y_test,
+    run_id=None,
+    model_id=None,
+):
+    accuracy = evaluate_model(
+        model,
+        x_test,
+        y_test,
+        run_id=run_id,
+        model_id=model_id,
+        log_to_mlflow=run_id is not None,
+    )
+
     return accuracy
 
 
-# Predict
+# Task 7: Predict customer churn
 @task(name="Predict Customer Churn")
 def predict_model_task(model, x_data):
     predictions = model.predict(x_data)
     return predictions
 
 
-# save predictions
-
-
+# Task 8: Save predictions
 @task(name="Save Predictions")
 def save_predictions_task(predictions):
     import pandas as pd
 
     results = pd.DataFrame({"Prediction": predictions})
-
     results.to_csv("predictions.csv", index=False)
+
     print("Predictions saved to predictions.csv")
 
 
-# Task 11: Clean generated files
+# Task 9: Clean generated files
 @task(name="Clean Generated Files")
 def clean_generated_files():
     files_to_remove = [
@@ -109,10 +136,9 @@ def clean_generated_files():
     print("Cleaning completed.")
 
 
-# Task 7: Format Python code
+# Task 10: Format Python code
 @task(name="Format Code")
 def format_code():
-
     subprocess.run(
         [
             sys.executable,
@@ -124,10 +150,11 @@ def format_code():
         ],
         check=True,
     )
-# Task 8: Check code quality
+
+
+# Task 11: Check code quality
 @task(name="Code Quality")
 def check_code_quality():
-
     subprocess.run(
         [
             sys.executable,
@@ -142,97 +169,141 @@ def check_code_quality():
     )
 
 
-# Task 9: check security
+# Task 12: Security check
 @task(name="Security Check")
 def security_check():
-
     subprocess.run(
         [
             sys.executable,
             "-m",
             "bandit",
-])
-# Task 10: Run unit tests
-@task(name="Run Unit Tests")
-def run_unit_tests():
-
-    subprocess.run(
-        [sys.executable, "-m", "pytest", "-v", "test_model_pipeline.py"], check=True
+        ]
     )
 
 
-# Flow 1: Complete ML pipeline
+# Task 13: Run unit tests
+@task(name="Run Unit Tests")
+def run_unit_tests():
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-v",
+            "test_model_pipeline.py",
+        ],
+        check=True,
+    )
 
 
-# Flow: Install dependencies (manual)
+# Flow: Install dependencies
 @flow(name="install")
 def install_flow():
     retrieve_project()
     install_dependencies()
 
 
-# Flow: Clean generated files (manual)
+# Flow: Clean generated files
 @flow(name="clean")
 def clean_flow():
     clean_generated_files()
 
 
+# Flow: Complete ML pipeline
 @flow(name="all")
 def all_flow():
     retrieve_project()
-    # Install dependencies
     install_dependencies()
 
-    # Run code quality and security checks
     code_flow()
 
-    # Prepare data
     x_train, x_test, y_train, y_test = prepare_data_task()
 
-    # Train model
-    model = train_model_task(x_train, y_train)
+    model, run_id, model_id = train_model_task(
+        x_train,
+        y_train,
+    )
 
-    # Save model
     save_model_task(model)
 
-    # Load model
-    loaded_model = load_model_task()
+    evaluate_model_task(
+        model,
+        x_test,
+        y_test,
+        run_id,
+        model_id,
+    )
 
-    # Evaluate model
-    evaluate_model_task(loaded_model, x_test, y_test)
 
-
-# Flow 2: Training pipeline
+# Flow: Training pipeline
 @flow(name="entrainement")
-def train_flow():
-    retrieve_project()
-    install_dependencies()
-
+def train_flow(
+    n_estimators=100,
+    max_depth=None,
+    run_name="random-forest-baseline",
+):
     x_train, x_test, y_train, y_test = prepare_data_task()
 
-    model = train_model_task(x_train, y_train)
+    model, run_id, model_id = train_model_task(
+        x_train,
+        y_train,
+        n_estimators=n_estimators,
+        max_depth=max_depth,
+        run_name=run_name,
+    )
 
     save_model_task(model)
 
+    Path("mlflow_run_id.txt").write_text(run_id)
+    Path("mlflow_model_id.txt").write_text(model_id)
 
-# Flow 3: Evaluation pipeline
+    print(f"MLflow Run ID: {run_id}")
+    print(f"MLflow Model ID: {model_id}")
+
+
+# Flow: Start MLflow server
+@flow(name="start-mlflow")
+def start_mlflow_flow():
+    subprocess.run(
+        ["make", "mlflow"],
+        check=True,
+    )
+
+
+# Flow: Evaluation pipeline
 @flow(name="evaluate")
 def evaluate_flow():
-    retrieve_project()
-    install_dependencies()
+    run_id_path = Path("mlflow_run_id.txt")
+    model_id_path = Path("mlflow_model_id.txt")
 
-    x_train, x_test, y_train, y_test = prepare_data_task()
+    if not run_id_path.exists():
+        raise FileNotFoundError("No MLflow run ID found. Run the training flow first.")
+
+    if not model_id_path.exists():
+        raise FileNotFoundError(
+            "No MLflow model ID found. Run the training flow first."
+        )
+
+    run_id = run_id_path.read_text().strip()
+    model_id = model_id_path.read_text().strip()
+
+    _, x_test, _, y_test = prepare_data_task()
 
     model = load_model_task()
 
-    evaluate_model_task(model, x_test, y_test)
+    evaluate_model_task(
+        model,
+        x_test,
+        y_test,
+        run_id,
+        model_id,
+    )
 
 
-# prediction flow
+# Flow: Prediction pipeline
 @flow(name="predict")
 def predict_flow():
     retrieve_project()
-
     install_dependencies()
 
     _, x_test, _, _ = prepare_data_task()
@@ -244,21 +315,19 @@ def predict_flow():
     save_predictions_task(predictions)
 
 
-# Flow 4: Code quality pipeline
+# Flow: Code quality pipeline
 @flow(name="code")
 def code_flow():
     retrieve_project()
     format_code()
-
     check_code_quality()
-
     security_check()
-
     run_unit_tests()
-# Flow 5: Launch the FastAPI application
+
+
+# Flow: Launch FastAPI application
 @flow(name="api")
 def api_flow():
-
     project_dir = Path(__file__).resolve().parent
 
     subprocess.run(
@@ -278,7 +347,6 @@ def api_flow():
 
 
 def main():
-
     parser = argparse.ArgumentParser(description="Prefect ML Pipeline")
 
     parser.add_argument(
@@ -293,8 +361,30 @@ def main():
             "install",
             "clean",
             "api",
+            "start-mlflow",
         ],
         help="Choose which pipeline to execute",
+    )
+
+    parser.add_argument(
+        "--n-estimators",
+        type=int,
+        default=100,
+        help="Number of trees in the Random Forest",
+    )
+
+    parser.add_argument(
+        "--max-depth",
+        type=int,
+        default=None,
+        help="Maximum depth of each tree",
+    )
+
+    parser.add_argument(
+        "--run-name",
+        type=str,
+        default="random-forest-baseline",
+        help="Name of the MLflow run",
     )
 
     args = parser.parse_args()
@@ -303,21 +393,32 @@ def main():
         all_flow()
 
     elif args.flow == "entrainement":
-        train_flow()
+        train_flow(
+            n_estimators=args.n_estimators,
+            max_depth=args.max_depth,
+            run_name=args.run_name,
+        )
 
     elif args.flow == "evaluate":
         evaluate_flow()
+
     elif args.flow == "predict":
         predict_flow()
+
     elif args.flow == "code":
         code_flow()
+
     elif args.flow == "api":
         api_flow()
+
     elif args.flow == "install":
         install_flow()
 
     elif args.flow == "clean":
         clean_flow()
+
+    elif args.flow == "start-mlflow":
+        start_mlflow_flow()
 
 
 if __name__ == "__main__":
